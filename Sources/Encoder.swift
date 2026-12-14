@@ -1,7 +1,8 @@
 import AVFoundation
+import VideoToolbox
 
 enum Encoder {
-    static func encode(_ src: URL, to dst: URL, fps: Int) throws {
+    static func encode(_ src: URL, to dst: URL, fps: Int, hdr: Bool) throws {
         try? FileManager.default.removeItem(at: dst)
         let asset = AVURLAsset(url: src)
         guard let video = asset.tracks(withMediaType: .video).first else { throw ToolError("ما فيه فيديو") }
@@ -10,9 +11,14 @@ enum Encoder {
             comp.sourceTrackIDForFrameTiming = kCMPersistentTrackID_Invalid
             comp.frameDuration = CMTime(value: 1, timescale: CMTimeScale(fps))
         }
-        comp.colorPrimaries = AVVideoColorPrimaries_ITU_R_709_2
-        comp.colorTransferFunction = AVVideoTransferFunction_ITU_R_709_2
-        comp.colorYCbCrMatrix = AVVideoYCbCrMatrix_ITU_R_709_2
+        // HDR only when asked for and the source really is HDR
+        let keepHDR = hdr && video.hasMediaCharacteristic(.containsHDRVideo)
+        let primaries = keepHDR ? AVVideoColorPrimaries_ITU_R_2020 : AVVideoColorPrimaries_ITU_R_709_2
+        let transfer = keepHDR ? AVVideoTransferFunction_ITU_R_2100_HLG : AVVideoTransferFunction_ITU_R_709_2
+        let matrix = keepHDR ? AVVideoYCbCrMatrix_ITU_R_2020 : AVVideoYCbCrMatrix_ITU_R_709_2
+        comp.colorPrimaries = primaries
+        comp.colorTransferFunction = transfer
+        comp.colorYCbCrMatrix = matrix
 
         var audioAsset: AVAsset = asset
         if asset.tracks(withMediaType: .audio).isEmpty {
@@ -22,7 +28,9 @@ enum Encoder {
         let reader = try AVAssetReader(asset: asset)
         let audioReader = try AVAssetReader(asset: audioAsset)
         let videoOut = AVAssetReaderVideoCompositionOutput(videoTracks: [video], videoSettings:
-            [kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange])
+            [kCVPixelBufferPixelFormatTypeKey as String: keepHDR
+                ? kCVPixelFormatType_420YpCbCr10BiPlanarVideoRange
+                : kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange])
         videoOut.videoComposition = comp
         var layout = AudioChannelLayout()
         layout.mChannelLayoutTag = kAudioChannelLayoutTag_Stereo
@@ -41,11 +49,17 @@ enum Encoder {
 
         let writer = try AVAssetWriter(outputURL: dst, fileType: .mp4)
         let videoIn = AVAssetWriterInput(mediaType: .video, outputSettings: [
-            AVVideoCodecKey: AVVideoCodecType.h264,
+            AVVideoCodecKey: keepHDR ? AVVideoCodecType.hevc : AVVideoCodecType.h264,
+            AVVideoColorPropertiesKey: [
+                AVVideoColorPrimariesKey: primaries,
+                AVVideoTransferFunctionKey: transfer,
+                AVVideoYCbCrMatrixKey: matrix],
             AVVideoWidthKey: even(size.width), AVVideoHeightKey: even(size.height),
             AVVideoCompressionPropertiesKey: [
                 AVVideoAverageBitRateKey: 18_000_000,
-                AVVideoProfileLevelKey: AVVideoProfileLevelH264MainAutoLevel]])
+                AVVideoProfileLevelKey: keepHDR
+                    ? kVTProfileLevel_HEVC_Main10_AutoLevel as String
+                    : AVVideoProfileLevelH264MainAutoLevel]])
         videoIn.mediaTimeScale = 90000
         let audioIn = AVAssetWriterInput(mediaType: .audio, outputSettings: [
             AVFormatIDKey: kAudioFormatMPEG4AAC, AVSampleRateKey: 48000,
