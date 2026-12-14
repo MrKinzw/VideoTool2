@@ -26,18 +26,57 @@ struct ContentView: View {
     @State private var busy = false
     @State private var result: URL?
 
+    @State private var glow = false
+    let red = Color(red: 0.93, green: 0.08, blue: 0.14)
+
     var body: some View {
-        VStack(spacing: 24) {
-            Picker("FPS", selection: $fps) {
-                Text("same").tag(0); Text("30").tag(30); Text("60").tag(60); Text("120").tag(120)
-            }.pickerStyle(.segmented)
-            PhotosPicker("اختر الفيديو وابدأ", selection: $item, matching: .videos)
-                .buttonStyle(.borderedProminent).disabled(busy)
-            if busy { ProgressView() }
-            Text(status).multilineTextAlignment(.center)
-            if let result { ShareLink("حفظ / مشاركة الملف", item: result) }
+        ZStack {
+            LinearGradient(colors: [.black, Color(red: 0.22, green: 0, blue: 0.03)],
+                           startPoint: .top, endPoint: .bottom).ignoresSafeArea()
+            VStack(spacing: 24) {
+                (Text("Kinzw").foregroundColor(.white) + Text("Tool").foregroundColor(red))
+                    .font(.system(size: 42, weight: .heavy, design: .rounded))
+                    .shadow(color: red.opacity(0.7), radius: 12)
+                Spacer()
+                VStack(spacing: 20) {
+                    Picker("FPS", selection: $fps) {
+                        Text("same").tag(0); Text("30").tag(30); Text("60").tag(60); Text("120").tag(120)
+                    }.pickerStyle(.segmented)
+                    PhotosPicker(selection: $item, matching: .videos) {
+                        Label("اختر الفيديو وابدأ", systemImage: "film")
+                            .font(.headline).foregroundColor(.white)
+                            .frame(maxWidth: .infinity).padding(.vertical, 16)
+                            .background(red, in: RoundedRectangle(cornerRadius: 16))
+                    }.disabled(busy).opacity(busy ? 0.5 : 1)
+                    if busy { ProgressView().tint(red) }
+                    Text(status).foregroundColor(.white).multilineTextAlignment(.center)
+                    if let result { ShareLink("حفظ / مشاركة الملف", item: result).tint(red) }
+                }
+                .padding(20)
+                .background(Color.white.opacity(0.07), in: RoundedRectangle(cornerRadius: 24))
+                Spacer()
+                Link(destination: URL(string: "https://instagram.com/up_6")!) {
+                    HStack(spacing: 12) {
+                        if let logo = UIImage(named: "insta") {
+                            Image(uiImage: logo).resizable().scaledToFit().frame(width: 32, height: 32)
+                        } else {
+                            Image(systemName: "person.crop.circle.fill").font(.title)
+                        }
+                        Text("@up_6").font(.title3.bold())
+                    }
+                    .foregroundColor(.white)
+                    .padding(.horizontal, 28).padding(.vertical, 14)
+                    .background(red.opacity(0.25), in: Capsule())
+                    .overlay(Capsule().stroke(red, lineWidth: 2))
+                    .shadow(color: red, radius: glow ? 20 : 4)
+                }
+            }
+            .padding()
         }
-        .padding()
+        .preferredColorScheme(.dark)
+        .onAppear {
+            withAnimation(.easeInOut(duration: 1).repeatForever(autoreverses: true)) { glow = true }
+        }
         .onChange(of: item) { picked in
             guard let picked else { return }
             Task { await run(picked) }
