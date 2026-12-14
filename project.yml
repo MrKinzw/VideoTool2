@@ -1,0 +1,18 @@
+name: VideoTool
+options:
+  bundleIdPrefix: com.myvideotool
+targets:
+  VideoTool:
+    type: application
+    platform: iOS
+    deploymentTarget: "16.0"
+    sources: [Sources]
+    settings:
+      SWIFT_VERSION: "5.0"
+      TARGETED_DEVICE_FAMILY: "1"
+    info:
+      path: Info.plist
+      properties:
+        CFBundleDisplayName: My Video Tool
+        UILaunchScreen: {}
+        NSPhotoLibraryAddUsageDescription: لحفظ الفيديو الجاهز
