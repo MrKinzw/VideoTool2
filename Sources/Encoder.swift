@@ -2,7 +2,9 @@ import AVFoundation
 import VideoToolbox
 
 enum Encoder {
-    static func encode(_ src: URL, to dst: URL, fps: Int, hdr: Bool) throws {
+    /// Returns true when the output was written as HDR (HEVC 10-bit HLG).
+    @discardableResult
+    static func encode(_ src: URL, to dst: URL, fps: Int, hdr: Bool) throws -> Bool {
         try? FileManager.default.removeItem(at: dst)
         let asset = AVURLAsset(url: src)
         guard let video = asset.tracks(withMediaType: .video).first else { throw ToolError("ما فيه فيديو") }
@@ -92,6 +94,7 @@ enum Encoder {
         writer.finishWriting { finished.signal() }
         finished.wait()
         if writer.status != .completed { throw writer.error ?? ToolError("فشل الترميز") }
+        return keepHDR
     }
 
     static func silence(seconds: Double) throws -> URL {

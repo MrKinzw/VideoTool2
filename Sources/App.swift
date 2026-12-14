@@ -22,7 +22,7 @@ struct Movie: Transferable {
 struct ContentView: View {
     @State private var item: PhotosPickerItem?
     @State private var fps = 0
-    @State private var hdr = false
+    @State private var hdr = true
     @State private var status = "اختر فيديو"
     @State private var busy = false
     @State private var result: URL?
@@ -44,7 +44,7 @@ struct ContentView: View {
                         Text("same").tag(0); Text("30").tag(30); Text("60").tag(60); Text("120").tag(120)
                     }.pickerStyle(.segmented)
                     Toggle("احتفظ بـ HDR", isOn: $hdr).tint(red).foregroundColor(.white).disabled(busy)
-                    PhotosPicker(selection: $item, matching: .videos) {
+                    PhotosPicker(selection: $item, matching: .videos, preferredItemEncoding: .current) {
                         Label("اختر الفيديو وابدأ", systemImage: "film")
                             .font(.headline).foregroundColor(.white)
                             .frame(maxWidth: .infinity).padding(.vertical, 16)
@@ -94,21 +94,22 @@ struct ContentView: View {
             }
             let rate = fps
             let keepHDR = hdr
-            let out = try await Task.detached { () throws -> URL in
+            let (out, gotHDR) = try await Task.detached { () throws -> (URL, Bool) in
                 let tmp = FileManager.default.temporaryDirectory
                 let mid = tmp.appendingPathComponent("encoded.mp4")
                 let out = tmp.appendingPathComponent("video_ready.mp4")
-                try Encoder.encode(movie.url, to: mid, fps: rate, hdr: keepHDR)
+                let isHDR = try Encoder.encode(movie.url, to: mid, fps: rate, hdr: keepHDR)
                 try Patcher.patch(mid, to: out)
-                return out
+                return (out, isHDR)
             }.value
             result = out
+            let kind = gotHDR ? "HDR" : "SDR"
             do {
                 try await PHPhotoLibrary.shared().performChanges {
                     PHAssetCreationRequest.forAsset().addResource(with: .video, fileURL: out, options: nil)
                 }
-                status = "تم وانحفظ في الصور"
-            } catch { status = "تم، بس ما انحفظ في الصور. استخدم زر المشاركة" }
+                status = "تم وانحفظ في الصور (\(kind))"
+            } catch { status = "تم (\(kind))، بس ما انحفظ في الصور. استخدم زر المشاركة" }
         } catch { status = "فشلت المعالجة: \(error.localizedDescription)" }
     }
 }
